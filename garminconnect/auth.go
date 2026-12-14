@@ -117,6 +117,11 @@ func (c *Client) ensureToken(ctx context.Context, username, password string) err
 	// on a headless refresh, surface why the cached token could not be reused
 	// instead of only the misleading SSO error.
 	if username == "" || password == "" {
+		if refreshErr != nil && !refreshRejected(refreshErr) {
+			// Transient (network, 5xx, 429, saving the token): the refresh
+			// token may still be good, so let the caller retry.
+			return refreshErr
+		}
 		if refreshErr != nil {
 			return fmt.Errorf("%w (cached token refresh failed: %v)", ErrCredentialsRequired, refreshErr)
 		}
@@ -129,6 +134,15 @@ func (c *Client) ensureToken(ctx context.Context, username, password string) err
 		return err
 	}
 	return nil
+}
+
+// refreshRejected reports whether the token endpoint refused the refresh
+// token itself (a 4xx other than 429), so retrying it cannot succeed.
+func refreshRejected(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) &&
+		apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 &&
+		apiErr.StatusCode != http.StatusTooManyRequests
 }
 
 func (c *Client) loadToken() (*diToken, error) {

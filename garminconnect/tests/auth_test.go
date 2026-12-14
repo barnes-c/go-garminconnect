@@ -226,6 +226,27 @@ func TestLogin_RefreshFailsNoPassword(t *testing.T) {
 	assert.Contains(t, err.Error(), "cached token refresh failed")
 }
 
+// TestLogin_RefreshTransientNoPassword passes a transient refresh failure
+// through unchanged, so callers retry instead of asking for credentials.
+func TestLogin_RefreshTransientNoPassword(t *testing.T) {
+	tokenFile := filepath.Join(t.TempDir(), "token.json")
+	require.NoError(t, os.WriteFile(tokenFile, []byte(`{"access_token":"a","refresh_token":"r","client_id":"c","expires_at":"2000-01-01T00:00:00Z"}`), 0600))
+
+	for _, code := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Host+r.URL.Path == "diauth.garmin.com/di-oauth2-service/oauth/token" {
+				return jsonResp(code, `{}`), nil
+			}
+			return nil, fmt.Errorf("unexpected request: %s", r.URL)
+		})
+
+		c := gc.NewClient(tokenFile, gc.WithHTTPClient(&http.Client{Transport: rt}))
+		err := c.Login(t.Context(), "e@x.com", "")
+		require.Error(t, err, "status %d", code)
+		assert.NotErrorIs(t, err, gc.ErrCredentialsRequired, "status %d", code)
+	}
+}
+
 // TestTokenJSON_RoundTrip verifies that a token loaded via WithTokenJSON is
 // returned unchanged by TokenJSON, enabling file-less persistence.
 func TestTokenJSON_RoundTrip(t *testing.T) {
