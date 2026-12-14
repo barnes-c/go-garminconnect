@@ -116,6 +116,12 @@ func (c *Client) ensureToken(ctx context.Context, username, password string) err
 	// A full SSO login needs credentials (and interactive MFA); when it fails
 	// on a headless refresh, surface why the cached token could not be reused
 	// instead of only the misleading SSO error.
+	if username == "" || password == "" {
+		if refreshErr != nil {
+			return fmt.Errorf("%w (cached token refresh failed: %v)", ErrCredentialsRequired, refreshErr)
+		}
+		return ErrCredentialsRequired
+	}
 	if err := c.ssoLogin(ctx, username, password); err != nil {
 		if refreshErr != nil {
 			return fmt.Errorf("%w (cached token refresh failed: %v)", err, refreshErr)

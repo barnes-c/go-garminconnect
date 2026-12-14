@@ -194,6 +194,38 @@ func TestLogin_RefreshFailsUnauthorized(t *testing.T) {
 	require.ErrorIs(t, err, gc.ErrUnauthorized)
 }
 
+// TestLogin_NoCredentials returns ErrCredentialsRequired without contacting
+// SSO when there is no token and the password is empty.
+func TestLogin_NoCredentials(t *testing.T) {
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return nil, fmt.Errorf("unexpected request: %s", r.URL)
+	})
+
+	c := gc.NewClient(filepath.Join(t.TempDir(), "missing.json"), gc.WithHTTPClient(&http.Client{Transport: rt}))
+	err := c.Login(t.Context(), "e@x.com", "")
+	require.ErrorIs(t, err, gc.ErrCredentialsRequired)
+}
+
+// TestLogin_RefreshFailsNoPassword returns ErrCredentialsRequired, keeping the
+// refresh failure in the message, instead of falling back to an SSO login
+// with an empty password.
+func TestLogin_RefreshFailsNoPassword(t *testing.T) {
+	tokenFile := filepath.Join(t.TempDir(), "token.json")
+	require.NoError(t, os.WriteFile(tokenFile, []byte(`{"access_token":"a","refresh_token":"r","client_id":"c","expires_at":"2000-01-01T00:00:00Z"}`), 0600))
+
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host+r.URL.Path == "diauth.garmin.com/di-oauth2-service/oauth/token" {
+			return jsonResp(400, `{}`), nil
+		}
+		return nil, fmt.Errorf("unexpected request: %s", r.URL)
+	})
+
+	c := gc.NewClient(tokenFile, gc.WithHTTPClient(&http.Client{Transport: rt}))
+	err := c.Login(t.Context(), "e@x.com", "")
+	require.ErrorIs(t, err, gc.ErrCredentialsRequired)
+	assert.Contains(t, err.Error(), "cached token refresh failed")
+}
+
 // TestTokenJSON_RoundTrip verifies that a token loaded via WithTokenJSON is
 // returned unchanged by TokenJSON, enabling file-less persistence.
 func TestTokenJSON_RoundTrip(t *testing.T) {
