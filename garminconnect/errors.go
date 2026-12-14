@@ -13,6 +13,9 @@ var (
 	ErrRateLimit       = errors.New("rate limit exceeded")
 	ErrMFARequired     = errors.New("MFA required but no prompt configured")
 	ErrCaptchaRequired = errors.New("CAPTCHA required")
+	// ErrCredentialsRequired is returned by Login when no cached token can be
+	// used and the username or password is empty, so no SSO login is attempted.
+	ErrCredentialsRequired = errors.New("credentials required: no usable cached token")
 	// ErrNoData is returned when Garmin has nothing for the request: a read
 	// answered 204 No Content, or a lookup like LastActivity found nothing.
 	ErrNoData = errors.New("no data")
